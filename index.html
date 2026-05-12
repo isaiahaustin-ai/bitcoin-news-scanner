@@ -1,0 +1,1248 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Bitcoin News Scanner</title>
+  <!-- Modern Font -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          colors: {
+            bitcoin: { orange: '#F7931A', dark: '#E8850F', light: '#FFB84D' },
+            dark: { 950: '#0A0A0A', 900: '#0D0D0D', 800: '#1A1A1A', 700: '#262626', 600: '#333333', 500: '#404040' }
+          },
+          fontFamily: {
+            sans: ['Inter', 'system-ui', 'sans-serif'],
+          },
+        }
+      }
+    }
+  </script>
+  <style>
+    * { font-family: 'Inter', system-ui, sans-serif; }
+
+    /* Smooth scrolling */
+    html { scroll-behavior: smooth; }
+
+    /* Custom scrollbar */
+    ::-webkit-scrollbar { width: 8px; height: 8px; }
+    ::-webkit-scrollbar-track { background: #1a1a1a; }
+    ::-webkit-scrollbar-thumb { background: #404040; border-radius: 4px; }
+    ::-webkit-scrollbar-thumb:hover { background: #505050; }
+
+    /* Spinner */
+    .spinner {
+      width: 24px;
+      height: 24px;
+      border: 2.5px solid #333;
+      border-top-color: #F7931A;
+      border-radius: 50%;
+      animation: spin 0.8s linear infinite;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    /* Pulse animation for live indicator */
+    @keyframes pulse {
+      0%, 100% { opacity: 1; transform: scale(1); }
+      50% { opacity: 0.6; transform: scale(1.1); }
+    }
+    .pulse-live { animation: pulse 2s ease-in-out infinite; }
+
+    /* Feedback buttons */
+    .feedback-btn {
+      transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+    }
+    .feedback-btn:hover {
+      transform: scale(1.15);
+    }
+    .feedback-btn:active {
+      transform: scale(0.95);
+    }
+    .feedback-btn.active-like { color: #22c55e; }
+    .feedback-btn.active-dislike { color: #ef4444; }
+
+    /* Modal backdrop */
+    .modal-backdrop {
+      background: rgba(0, 0, 0, 0.85);
+      backdrop-filter: blur(8px);
+      -webkit-backdrop-filter: blur(8px);
+    }
+
+    /* Character limit */
+    .char-limit { transition: color 0.2s ease; }
+    .char-over { color: #ef4444; font-weight: 600; }
+
+    /* Copy flash */
+    .copy-flash { animation: flash 0.4s ease; }
+    @keyframes flash {
+      0%, 100% { background: inherit; }
+      50% { background: rgba(247, 147, 26, 0.3); }
+    }
+
+    /* Score tooltips */
+    .score-tooltip { position: relative; cursor: help; }
+    .score-tooltip:hover .tooltip-content {
+      display: block;
+      animation: fadeIn 0.2s ease;
+    }
+    .tooltip-content {
+      display: none;
+      position: absolute;
+      top: 100%;
+      right: 0;
+      margin-top: 10px;
+      background: linear-gradient(145deg, #1f1f1f, #1a1a1a);
+      border: 1px solid #333;
+      border-radius: 12px;
+      padding: 14px 16px;
+      min-width: 220px;
+      z-index: 100;
+      box-shadow: 0 8px 32px rgba(0, 0, 0, 0.6), 0 0 0 1px rgba(255, 255, 255, 0.05);
+    }
+    .tooltip-content::before {
+      content: '';
+      position: absolute;
+      top: -6px;
+      right: 14px;
+      width: 12px;
+      height: 12px;
+      background: #1f1f1f;
+      border-left: 1px solid #333;
+      border-top: 1px solid #333;
+      transform: rotate(45deg);
+    }
+
+    /* Fade in animation */
+    @keyframes fadeIn {
+      from { opacity: 0; transform: translateY(-4px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+
+    /* News card styles */
+    .news-card {
+      transition: all 0.25s cubic-bezier(0.4, 0, 0.2, 1);
+      background: linear-gradient(145deg, #1f1f1f, #1a1a1a);
+    }
+    .news-card:hover {
+      transform: translateY(-2px);
+      box-shadow: 0 12px 40px rgba(0, 0, 0, 0.4), 0 0 0 1px rgba(247, 147, 26, 0.1);
+      border-color: rgba(247, 147, 26, 0.3);
+    }
+    .news-card.is-hot {
+      background: linear-gradient(145deg, #1f1f1f, #1a1a1a), linear-gradient(135deg, rgba(247, 147, 26, 0.05) 0%, transparent 60%);
+    }
+    .news-card.is-hot:hover {
+      box-shadow: 0 12px 40px rgba(247, 147, 26, 0.15), 0 0 0 1px rgba(247, 147, 26, 0.2);
+    }
+
+    /* Badge styles */
+    .badge {
+      font-size: 0.7rem;
+      font-weight: 600;
+      letter-spacing: 0.02em;
+      padding: 0.35rem 0.65rem;
+      border-radius: 6px;
+      transition: all 0.2s ease;
+    }
+    .badge-hot {
+      background: linear-gradient(135deg, rgba(239, 68, 68, 0.2), rgba(239, 68, 68, 0.1));
+      color: #f87171;
+      border: 1px solid rgba(239, 68, 68, 0.2);
+    }
+
+    /* Header glass effect */
+    .header-glass {
+      background: rgba(26, 26, 26, 0.9);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      border-bottom: 1px solid rgba(255, 255, 255, 0.05);
+    }
+
+    /* Tab styles */
+    .tab-btn {
+      position: relative;
+      transition: all 0.25s ease;
+    }
+    .tab-btn::after {
+      content: '';
+      position: absolute;
+      bottom: 0;
+      left: 50%;
+      width: 0;
+      height: 2px;
+      background: #F7931A;
+      transition: all 0.25s ease;
+      transform: translateX(-50%);
+    }
+    .tab-btn:hover::after {
+      width: 50%;
+    }
+    .tab-btn.active::after {
+      width: 100%;
+    }
+    .tab-btn.active {
+      color: white;
+    }
+
+    /* Button styles */
+    .btn-primary {
+      background: linear-gradient(135deg, #F7931A, #E8850F);
+      transition: all 0.25s ease;
+      box-shadow: 0 4px 12px rgba(247, 147, 26, 0.25);
+    }
+    .btn-primary:hover {
+      transform: translateY(-1px);
+      box-shadow: 0 6px 20px rgba(247, 147, 26, 0.35);
+    }
+    .btn-primary:active {
+      transform: translateY(0);
+    }
+
+    .btn-secondary {
+      background: linear-gradient(145deg, #2a2a2a, #262626);
+      transition: all 0.2s ease;
+      border: 1px solid rgba(255, 255, 255, 0.05);
+    }
+    .btn-secondary:hover {
+      background: linear-gradient(145deg, #333, #2a2a2a);
+      border-color: rgba(255, 255, 255, 0.1);
+    }
+
+    /* Input focus styles */
+    .input-focus {
+      transition: all 0.2s ease;
+      border: 1px solid #333;
+    }
+    .input-focus:focus {
+      border-color: #F7931A;
+      box-shadow: 0 0 0 3px rgba(247, 147, 26, 0.15);
+      outline: none;
+    }
+
+    /* Trending item */
+    .trending-item {
+      transition: all 0.2s ease;
+      border: 1px solid transparent;
+    }
+    .trending-item:hover {
+      background: linear-gradient(145deg, #2a2a2a, #262626);
+      border-color: rgba(247, 147, 26, 0.2);
+      transform: translateX(4px);
+    }
+
+    /* Loading skeleton */
+    .skeleton {
+      background: linear-gradient(90deg, #262626 0%, #333 50%, #262626 100%);
+      background-size: 200% 100%;
+      animation: skeleton 1.5s ease-in-out infinite;
+      border-radius: 8px;
+    }
+    @keyframes skeleton {
+      0% { background-position: 200% 0; }
+      100% { background-position: -200% 0; }
+    }
+
+    /* Sidebar styling */
+    .sidebar {
+      background: linear-gradient(180deg, #1a1a1a 0%, #151515 100%);
+    }
+
+    /* Sort toggle active state */
+    .sort-btn {
+      transition: all 0.2s ease;
+    }
+    .sort-btn.active {
+      background: linear-gradient(135deg, #F7931A, #E8850F);
+      box-shadow: 0 2px 8px rgba(247, 147, 26, 0.3);
+    }
+  </style>
+</head>
+<body class="bg-dark-900 text-white min-h-screen">
+  <div id="app">
+    <!-- Header -->
+    <header class="h-16 header-glass sticky top-0 z-40 flex items-center justify-between px-6">
+      <div class="flex items-center gap-4">
+        <div class="flex items-center justify-center w-10 h-10 rounded-xl bg-gradient-to-br from-bitcoin-orange to-bitcoin-dark shadow-lg shadow-bitcoin-orange/20">
+          <span class="text-white font-bold text-xl">₿</span>
+        </div>
+        <div>
+          <h1 class="font-semibold text-lg tracking-tight">Bitcoin News Scanner</h1>
+          <p class="text-xs text-gray-500">Real-time Bitcoin intelligence</p>
+        </div>
+      </div>
+      <div class="flex items-center gap-5">
+        <div class="flex items-center gap-3 px-4 py-2 rounded-full bg-dark-700/50 border border-dark-600">
+          <div class="flex items-center gap-2">
+            <div class="w-2 h-2 rounded-full bg-green-500 pulse-live"></div>
+            <span class="text-sm font-medium text-green-400">Live</span>
+          </div>
+          <div class="w-px h-4 bg-dark-500"></div>
+          <span id="lastUpdated" class="text-sm text-gray-400">Loading...</span>
+        </div>
+        <button onclick="fetchNews()" class="btn-primary flex items-center gap-2 px-5 py-2.5 rounded-xl font-medium text-sm text-white" title="Refresh">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/></svg>
+          Refresh
+        </button>
+        <button onclick="openSettings()" class="p-2.5 rounded-xl btn-secondary text-gray-400 hover:text-white" title="Settings">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z"/><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/></svg>
+        </button>
+      </div>
+    </header>
+
+    <!-- Settings Modal -->
+    <div id="settingsModal" class="hidden fixed inset-0 z-50 modal-backdrop flex items-center justify-center">
+      <div class="bg-gradient-to-b from-dark-800 to-dark-900 rounded-2xl w-full max-w-md p-6 m-4 border border-dark-600/50 shadow-2xl">
+        <div class="flex justify-between items-center mb-6">
+          <h2 class="text-xl font-semibold">Settings</h2>
+          <button onclick="closeSettings()" class="p-2 hover:bg-dark-600 rounded-xl text-gray-400 hover:text-white transition-colors text-xl">&times;</button>
+        </div>
+        <div class="mb-6">
+          <label class="block text-sm font-medium text-gray-300 mb-2">Anthropic API Key</label>
+          <input type="password" id="apiKeyInput" placeholder="sk-ant-..." class="input-focus w-full bg-dark-700 rounded-xl px-4 py-3 text-white placeholder-gray-500">
+          <p class="text-xs text-gray-500 mt-2">Get your key at <a href="https://console.anthropic.com" target="_blank" class="text-bitcoin-orange hover:underline">console.anthropic.com</a></p>
+        </div>
+        <button onclick="saveSettings()" class="btn-primary w-full text-white py-3 rounded-xl font-medium">Save Settings</button>
+      </div>
+    </div>
+
+    <!-- Caption Builder Modal -->
+    <div id="captionModal" class="hidden fixed inset-0 z-50 modal-backdrop flex items-center justify-center overflow-y-auto">
+      <div class="bg-dark-800 rounded-xl w-full max-w-2xl m-4 my-8">
+        <div class="flex justify-between items-center p-4 border-b border-dark-600">
+          <h2 class="text-lg font-semibold flex items-center gap-2">
+            <span class="text-bitcoin-orange">₿</span> Caption Builder
+          </h2>
+          <button onclick="closeCaptionModal()" class="p-1 hover:bg-dark-600 rounded text-2xl">&times;</button>
+        </div>
+
+        <!-- Platform Tabs -->
+        <div class="flex border-b border-dark-600">
+          <button id="tabTwitter" onclick="switchPlatform('twitter')" class="flex-1 py-3 text-sm font-medium bg-sky-500/20 text-sky-400 border-b-2 border-sky-400">
+            𝕏 Twitter
+          </button>
+          <button id="tabFacebook" onclick="switchPlatform('facebook')" class="flex-1 py-3 text-sm font-medium text-gray-400 hover:bg-dark-700">
+            f Facebook
+          </button>
+          <button id="tabInstagram" onclick="switchPlatform('instagram')" class="flex-1 py-3 text-sm font-medium text-gray-400 hover:bg-dark-700">
+            📷 Instagram
+          </button>
+        </div>
+
+        <div id="captionContent" class="p-4">
+          <!-- Loading state -->
+          <div id="captionLoading" class="text-center py-12">
+            <div class="spinner mx-auto mb-4"></div>
+            <p class="text-gray-400">Generating <span id="loadingPlatform">Twitter</span> caption...</p>
+          </div>
+
+          <!-- Caption display -->
+          <div id="captionResult" class="hidden space-y-4">
+            <!-- Platform tips -->
+            <div id="platformTips" class="p-3 rounded-lg bg-dark-700 text-xs text-gray-400">
+              <span id="tipText">Twitter: Keep under 180 chars, use BREAKING/JUST IN, include numbers</span>
+            </div>
+
+            <div>
+              <div class="flex justify-between items-center mb-2">
+                <label class="text-sm font-medium text-bitcoin-orange">HEADLINE</label>
+                <span id="headlineCount" class="text-xs text-gray-500">0 chars</span>
+              </div>
+              <textarea id="captionHeadline" rows="2" class="w-full bg-dark-700 border border-dark-600 rounded-lg px-4 py-3 text-white resize-none" oninput="updateCharCount()"></textarea>
+            </div>
+
+            <div>
+              <div class="flex justify-between items-center mb-2">
+                <label class="text-sm font-medium text-bitcoin-orange">CAPTION</label>
+                <span id="captionCount" class="text-xs text-gray-500">0 chars</span>
+              </div>
+              <textarea id="captionText" rows="4" class="w-full bg-dark-700 border border-dark-600 rounded-lg px-4 py-3 text-white resize-none" oninput="updateCharCount()"></textarea>
+            </div>
+
+            <div>
+              <div class="flex justify-between items-center mb-2">
+                <label class="text-sm font-medium text-bitcoin-orange">HASHTAGS</label>
+              </div>
+              <input id="captionHashtags" class="w-full bg-dark-700 border border-dark-600 rounded-lg px-4 py-3 text-white" placeholder="#Bitcoin #BTC">
+            </div>
+
+            <div class="flex items-center justify-between text-xs">
+              <span class="text-gray-500">Total: <span id="totalCount">0</span> chars</span>
+              <span id="charLimit" class="char-limit text-gray-500">Limit: 280</span>
+            </div>
+
+            <div>
+              <label class="text-sm font-medium text-gray-400 block mb-2">Article Link</label>
+              <div class="flex gap-2">
+                <input type="text" id="articleLink" readonly class="flex-1 bg-dark-700 border border-dark-600 rounded-lg px-4 py-2 text-white text-sm">
+                <button onclick="copyArticleLink()" class="px-3 py-2 bg-dark-600 rounded-lg hover:bg-dark-500 text-sm">Copy</button>
+              </div>
+            </div>
+          </div>
+
+          <!-- Error state -->
+          <div id="captionError" class="hidden text-center py-12">
+            <div class="text-4xl mb-4">⚠️</div>
+            <p id="captionErrorText" class="text-red-400 mb-4">Error generating caption</p>
+            <button onclick="closeCaptionModal()" class="px-4 py-2 bg-dark-600 rounded-lg">Close</button>
+          </div>
+        </div>
+
+        <div id="captionActions" class="hidden flex items-center justify-between p-4 border-t border-dark-600">
+          <button onclick="regenerateCaption()" class="px-4 py-2 bg-dark-600 rounded-lg hover:bg-dark-500 flex items-center gap-2">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/></svg>
+            Regenerate
+          </button>
+          <button onclick="copyCaption(this)" class="px-4 py-2 bg-bitcoin-orange rounded-lg hover:bg-bitcoin-dark flex items-center gap-2">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z"/></svg>
+            Copy Caption
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Main Tabs -->
+    <div class="bg-dark-800/80 backdrop-blur-sm border-b border-dark-600/50 flex px-4">
+      <button id="tabNews" onclick="switchTab('news')" class="tab-btn active px-6 py-4 text-sm font-medium text-white flex items-center gap-2">
+        <span class="text-lg">📰</span> News Feed
+      </button>
+      <button id="tabInternational" onclick="switchTab('international')" class="tab-btn px-6 py-4 text-sm font-medium text-gray-400 hover:text-white flex items-center gap-2">
+        <span class="text-lg">🌍</span> International Markets
+      </button>
+      <button id="tabWizard" onclick="switchTab('wizard')" class="tab-btn px-6 py-4 text-sm font-medium text-gray-400 hover:text-white flex items-center gap-2">
+        <span class="text-lg">✨</span> Copy Wizard
+      </button>
+    </div>
+
+    <!-- Filter Bar (News Tab) -->
+    <div id="filterBar" class="bg-dark-800/50 border-b border-dark-600/50 px-6 py-4 flex items-center gap-5 flex-wrap">
+      <div class="relative">
+        <svg class="w-4 h-4 absolute left-4 top-1/2 -translate-y-1/2 text-gray-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/>
+        </svg>
+        <input type="text" id="searchInput" placeholder="Search news..." onkeyup="filterNews()"
+          class="input-focus bg-dark-700 rounded-xl pl-11 pr-4 py-2.5 text-sm text-white placeholder-gray-500 w-72">
+      </div>
+
+      <!-- Sort Toggles -->
+      <div class="flex items-center bg-dark-700/50 rounded-xl p-1.5 border border-dark-600/50">
+        <button id="sortRecent" onclick="setSort('recent')" class="sort-btn active px-4 py-2 rounded-lg text-sm font-medium text-white">
+          🕐 Recent
+        </button>
+        <button id="sortHot" onclick="setSort('hot')" class="sort-btn px-4 py-2 rounded-lg text-sm font-medium text-gray-400 hover:text-white">
+          🔥 Hot
+        </button>
+        <button id="sortTwitter" onclick="setSort('twitter')" class="sort-btn px-4 py-2 rounded-lg text-sm font-medium text-gray-400 hover:text-white">
+          𝕏 Score
+        </button>
+        <button id="sortFacebook" onclick="setSort('facebook')" class="sort-btn px-4 py-2 rounded-lg text-sm font-medium text-gray-400 hover:text-white">
+          f Score
+        </button>
+        <button id="sortInstagram" onclick="setSort('instagram')" class="sort-btn px-4 py-2 rounded-lg text-sm font-medium text-gray-400 hover:text-white">
+          📷 Score
+        </button>
+      </div>
+
+      <span id="itemCount" class="text-sm text-gray-400 ml-auto font-medium"></span>
+    </div>
+
+    <!-- Main Content -->
+    <!-- News Tab -->
+    <div id="newsTab" class="flex">
+      <!-- News Feed -->
+      <div id="newsFeed" class="flex-1 p-6 space-y-4 max-h-[calc(100vh-180px)] overflow-y-auto">
+        <div class="flex items-center justify-center h-64">
+          <div class="text-center">
+            <div class="spinner mx-auto mb-4"></div>
+            <p class="text-gray-400 font-medium">Loading news...</p>
+          </div>
+        </div>
+      </div>
+
+      <!-- Trending Sidebar -->
+      <div class="sidebar w-80 border-l border-dark-600/50 p-5 max-h-[calc(100vh-180px)] overflow-y-auto">
+        <h2 class="font-semibold mb-5 flex items-center gap-3 text-lg">
+          <div class="p-2 rounded-lg bg-bitcoin-orange/10">
+            <svg class="w-5 h-5 text-bitcoin-orange" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 17h8m0 0V9m0 8l-8-8-4 4-6-6"/></svg>
+          </div>
+          Trending
+        </h2>
+        <div id="trendingList" class="space-y-3"></div>
+      </div>
+    </div>
+
+    <!-- Copy Wizard Tab -->
+    <div id="wizardTab" class="hidden flex flex-col h-[calc(100vh-170px)]">
+      <!-- Chat Messages -->
+      <div id="wizardChat" class="flex-1 p-4 overflow-y-auto space-y-4">
+        <div class="text-center py-12">
+          <div class="text-6xl mb-4">✨</div>
+          <h3 class="text-xl font-semibold mb-2">Copy Wizard</h3>
+          <p class="text-gray-400 mb-6 max-w-md mx-auto">AI-powered social media copy assistant trained on Bitcoin Magazine's performance data. Paste a news piece or your copy idea to get started.</p>
+        </div>
+      </div>
+
+      <!-- Channel Selection (hidden initially) -->
+      <div id="channelSelect" class="hidden px-4 py-3 bg-dark-800 border-t border-dark-600">
+        <p class="text-sm text-gray-400 mb-3">For which channels?</p>
+        <div class="flex items-center gap-4 mb-3">
+          <label class="flex items-center gap-2 cursor-pointer">
+            <input type="checkbox" id="chkTwitter" class="w-4 h-4 accent-bitcoin-orange" checked>
+            <span class="text-sm">𝕏 Twitter</span>
+          </label>
+          <label class="flex items-center gap-2 cursor-pointer">
+            <input type="checkbox" id="chkFacebook" class="w-4 h-4 accent-bitcoin-orange" checked>
+            <span class="text-sm">f Facebook</span>
+          </label>
+          <label class="flex items-center gap-2 cursor-pointer">
+            <input type="checkbox" id="chkInstagram" class="w-4 h-4 accent-bitcoin-orange" checked>
+            <span class="text-sm">📷 Instagram</span>
+          </label>
+        </div>
+        <button onclick="submitToWizard()" class="px-4 py-2 bg-bitcoin-orange rounded-lg text-sm font-medium hover:bg-bitcoin-dark">
+          Get Suggestions
+        </button>
+      </div>
+
+      <!-- Input Area -->
+      <div class="p-4 bg-dark-800 border-t border-dark-600">
+        <div class="flex gap-3">
+          <textarea id="wizardInput" rows="2" placeholder="Paste a news headline, article, or your copy idea..."
+            class="flex-1 bg-dark-700 border border-dark-600 rounded-lg px-4 py-3 text-white placeholder-gray-500 resize-none focus:border-bitcoin-orange outline-none"
+            onkeydown="if(event.key==='Enter' && !event.shiftKey) { event.preventDefault(); sendToWizard(); }"></textarea>
+          <button onclick="sendToWizard()" class="px-6 py-3 bg-bitcoin-orange rounded-lg font-medium hover:bg-bitcoin-dark self-end">
+            Send
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- International Markets Tab -->
+    <div id="internationalTab" class="hidden">
+      <!-- Region Filter Bar -->
+      <div class="bg-dark-800/50 border-b border-dark-600/50 px-6 py-4 flex items-center gap-5">
+        <div class="flex items-center bg-dark-700/50 rounded-xl p-1.5 border border-dark-600/50">
+          <button id="regionAll" onclick="setRegion('all')" class="sort-btn active px-4 py-2 rounded-lg text-sm font-medium text-white">
+            🌍 All Regions
+          </button>
+          <button id="regionEurope" onclick="setRegion('europe')" class="sort-btn px-4 py-2 rounded-lg text-sm font-medium text-gray-400 hover:text-white">
+            🇪🇺 Europe
+          </button>
+          <button id="regionMena" onclick="setRegion('mena')" class="sort-btn px-4 py-2 rounded-lg text-sm font-medium text-gray-400 hover:text-white">
+            🇦🇪 MENA
+          </button>
+          <button id="regionAsia" onclick="setRegion('asia')" class="sort-btn px-4 py-2 rounded-lg text-sm font-medium text-gray-400 hover:text-white">
+            🇭🇰 Asia-Pacific
+          </button>
+        </div>
+        <span id="intlItemCount" class="text-sm text-gray-400 ml-auto font-medium"></span>
+      </div>
+
+      <!-- International News Feed -->
+      <div id="internationalFeed" class="p-6 space-y-4 max-h-[calc(100vh-180px)] overflow-y-auto">
+        <div class="flex items-center justify-center h-64">
+          <div class="text-center">
+            <div class="spinner mx-auto mb-4"></div>
+            <p class="text-gray-400 font-medium">Loading international news...</p>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const API = 'http://localhost:3001/api';
+    let allNews = [];
+    let trending = [];
+    let currentSort = 'recent';
+    let feedbackGiven = JSON.parse(localStorage.getItem('feedbackGiven') || '{}');
+
+    // International markets state
+    let internationalNews = [];
+    let currentRegion = 'all';
+
+    // Keywords that indicate urgency/importance
+    const URGENT_KEYWORDS = ['breaking', 'just in', 'alert', 'urgent', 'crash', 'plunge', 'surge', 'soar', 'hack', 'exploit', 'sec ', 'lawsuit', 'ban', 'arrest'];
+    const HOT_KEYWORDS = ['etf', 'blackrock', 'fidelity', 'saylor', 'microstrategy', 'trump', 'musk', 'billion', 'million', 'whale', 'record', 'ath', 'institutional', 'el salvador', 'strategic reserve'];
+    const BULLISH_KEYWORDS = ['bullish', 'rally', 'pump', 'moon', 'breakout', 'buy', 'accumulate', 'inflow', 'adoption', 'approved'];
+    const BEARISH_KEYWORDS = ['bearish', 'dump', 'crash', 'sell', 'selloff', 'outflow', 'rejection', 'denied', 'ban'];
+    const WHALE_KEYWORDS = ['whale', 'transfer', 'moved', 'wallet', 'dormant'];
+
+    function analyzeUrgency(item) {
+      const text = `${item.title} ${item.content}`.toLowerCase();
+      let score = 0;
+      let emoji = '';
+
+      if (URGENT_KEYWORDS.some(k => text.includes(k))) { score += 3; emoji = '🚨'; }
+      if (HOT_KEYWORDS.some(k => text.includes(k))) { score += 2; if (!emoji) emoji = '🔥'; }
+
+      const bullish = BULLISH_KEYWORDS.filter(k => text.includes(k)).length;
+      const bearish = BEARISH_KEYWORDS.filter(k => text.includes(k)).length;
+      if (bullish > bearish && bullish >= 2) { score += 1; if (!emoji) emoji = '📈'; }
+      else if (bearish > bullish && bearish >= 2) { score += 1; if (!emoji) emoji = '📉'; }
+
+      if (WHALE_KEYWORDS.some(k => text.includes(k))) { score += 1; if (!emoji) emoji = '🐋'; }
+      if (text.match(/\$\d+[,\d]*k?\b/) || text.includes('price')) { if (!emoji) emoji = '💰'; }
+      if (text.includes('sec') || text.includes('regulation')) { if (!emoji) emoji = '⚖️'; }
+      if (text.includes('mining') || text.includes('hashrate')) { if (!emoji) emoji = '⛏️'; }
+      if (!emoji) emoji = item.sourceType === 'twitter' ? '🐦' : '📰';
+
+      return { score, emoji };
+    }
+
+    function generateSummary(item) {
+      let summary = item.content || item.title;
+      if (summary === item.title) return '';
+      if (summary.length > 180) summary = summary.substring(0, 180).trim() + '...';
+      return summary;
+    }
+
+    function setSort(type) {
+      currentSort = type;
+      const sortTypes = ['recent', 'hot', 'twitter', 'facebook', 'instagram'];
+      const sortIds = ['sortRecent', 'sortHot', 'sortTwitter', 'sortFacebook', 'sortInstagram'];
+      sortIds.forEach((id, i) => {
+        const el = document.getElementById(id);
+        if (type === sortTypes[i]) {
+          el.className = 'sort-btn active px-4 py-2 rounded-lg text-sm font-medium text-white';
+        } else {
+          el.className = 'sort-btn px-4 py-2 rounded-lg text-sm font-medium text-gray-400 hover:text-white';
+        }
+      });
+      renderNews();
+    }
+
+    async function sendFeedback(itemId, type) {
+      try {
+        await fetch(`${API}/feedback`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ itemId, type })
+        });
+        feedbackGiven[itemId] = type;
+        localStorage.setItem('feedbackGiven', JSON.stringify(feedbackGiven));
+        renderNews();
+      } catch (e) {
+        console.error('Feedback error:', e);
+      }
+    }
+
+    async function fetchNews() {
+      try {
+        const [newsRes, trendingRes] = await Promise.all([
+          fetch(`${API}/news`),
+          fetch(`${API}/trending`)
+        ]);
+        allNews = await newsRes.json();
+        allNews = allNews.map(item => ({
+          ...item,
+          urgency: analyzeUrgency(item)
+        }));
+        trending = await trendingRes.json();
+        document.getElementById('lastUpdated').textContent = 'Just now';
+        renderNews();
+        renderTrending();
+      } catch (e) {
+        document.getElementById('newsFeed').innerHTML = `
+          <div class="text-center py-16">
+            <div class="text-6xl mb-4">⚠️</div>
+            <h3 class="text-xl font-semibold mb-2">Cannot connect to server</h3>
+            <p class="text-gray-400">Make sure the server is running on localhost:3001</p>
+            <button onclick="fetchNews()" class="mt-4 px-4 py-2 bg-bitcoin-orange rounded-lg">Retry</button>
+          </div>`;
+      }
+    }
+
+    function filterNews() { renderNews(); }
+
+    function renderNews() {
+      const search = document.getElementById('searchInput').value.toLowerCase();
+
+      let filtered = allNews.filter(item => {
+        if (search && !`${item.title} ${item.content}`.toLowerCase().includes(search)) return false;
+        return true;
+      });
+
+      // Sort
+      if (currentSort === 'hot') {
+        filtered.sort((a, b) => (b.urgency?.score || 0) - (a.urgency?.score || 0));
+      } else if (currentSort === 'twitter') {
+        filtered.sort((a, b) => (b.socialScores?.twitter || 0) - (a.socialScores?.twitter || 0));
+      } else if (currentSort === 'facebook') {
+        filtered.sort((a, b) => (b.socialScores?.facebook || 0) - (a.socialScores?.facebook || 0));
+      } else if (currentSort === 'instagram') {
+        filtered.sort((a, b) => (b.socialScores?.instagram || 0) - (a.socialScores?.instagram || 0));
+      } else {
+        filtered.sort((a, b) => new Date(b.publishedAt) - new Date(a.publishedAt));
+      }
+
+      document.getElementById('itemCount').textContent = `${filtered.length} items`;
+
+      if (filtered.length === 0) {
+        document.getElementById('newsFeed').innerHTML = `
+          <div class="text-center py-16">
+            <div class="text-6xl mb-4">📭</div>
+            <h3 class="text-xl font-semibold mb-2">No news found</h3>
+            <p class="text-gray-400">Try adjusting your filters</p>
+          </div>`;
+        return;
+      }
+
+      document.getElementById('newsFeed').innerHTML = filtered.map(item => {
+        const { emoji, score } = item.urgency || { emoji: '📰', score: 0 };
+        const summary = generateSummary(item);
+        const isHot = score >= 3;
+        const isWarm = score >= 2;
+        const isTelegram = item.sourceType === 'telegram';
+        const feedback = feedbackGiven[item.id];
+
+        return `
+        <article class="news-card ${isHot ? 'is-hot' : ''} rounded-2xl border ${isHot ? 'border-bitcoin-orange/30' : isWarm ? 'border-yellow-500/20' : 'border-dark-600/50'} p-5">
+          <div class="flex items-start justify-between gap-4 mb-3">
+            <div class="flex items-center gap-3 flex-wrap">
+              <span class="text-2xl">${emoji}</span>
+              <span class="badge ${isTelegram ? 'bg-sky-500/15 text-sky-400 border border-sky-500/20' : 'bg-purple-500/15 text-purple-400 border border-purple-500/20'}">
+                ${escapeHtml(item.source)}
+              </span>
+              <span class="text-xs text-gray-500 font-medium">${timeAgo(item.publishedAt)}</span>
+            </div>
+            <div class="flex items-center gap-3">
+              ${isHot ? '<span class="badge badge-hot animate-pulse">🔥 HOT</span>' : ''}
+              <div class="flex gap-1.5 text-xs score-tooltip">
+                <span class="badge bg-sky-500/15 text-sky-400 border border-sky-500/20">𝕏 ${item.socialScores?.twitter || '--'}</span>
+                <span class="badge bg-blue-500/15 text-blue-400 border border-blue-500/20">f ${item.socialScores?.facebook || '--'}</span>
+                <span class="badge bg-pink-500/15 text-pink-400 border border-pink-500/20">📷 ${item.socialScores?.instagram || '--'}</span>
+                <div class="tooltip-content text-left">
+                  <div class="text-sm font-semibold text-white mb-3">Score Breakdown</div>
+                  <div class="mb-3 pb-3 border-b border-dark-600">
+                    <div class="text-sky-400 font-semibold mb-1.5">𝕏 Twitter: ${item.socialScores?.twitter || 0}</div>
+                    <div class="text-gray-400 text-xs leading-relaxed">${(item.socialScores?.reasons?.twitter || ['Base: 50']).join('<br>')}</div>
+                  </div>
+                  <div class="mb-3 pb-3 border-b border-dark-600">
+                    <div class="text-blue-400 font-semibold mb-1.5">f Facebook: ${item.socialScores?.facebook || 0}</div>
+                    <div class="text-gray-400 text-xs leading-relaxed">${(item.socialScores?.reasons?.facebook || ['Base: 50']).join('<br>')}</div>
+                  </div>
+                  <div>
+                    <div class="text-pink-400 font-semibold mb-1.5">📷 Instagram: ${item.socialScores?.instagram || 0}</div>
+                    <div class="text-gray-400 text-xs leading-relaxed">${(item.socialScores?.reasons?.instagram || ['Base: 50']).join('<br>')}</div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <h3 class="font-semibold text-white mb-2 leading-snug text-[15px]">${escapeHtml(item.title)}</h3>
+          ${summary ? `<p class="text-sm text-gray-400 mb-4 leading-relaxed">${escapeHtml(summary)}</p>` : ''}
+
+          <div class="flex items-center justify-between pt-4 border-t border-dark-600/50">
+            <div class="flex items-center gap-2">
+              <a href="${item.link}" target="_blank" class="btn-secondary flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-medium text-bitcoin-orange hover:text-bitcoin-light">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14"/></svg>
+                ${isTelegram ? 'View' : 'Read'}
+              </a>
+              <button onclick="generateCaption('${item.id}')" class="btn-secondary flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-medium text-gray-400 hover:text-white">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"/></svg>
+                Caption
+              </button>
+            </div>
+
+            <div class="flex items-center gap-1">
+              <button onclick="sendFeedback('${item.id}', 'like')" class="feedback-btn p-2.5 rounded-lg hover:bg-dark-600 ${feedback === 'like' ? 'active-like' : 'text-gray-500'}" title="More like this">
+                <svg class="w-4 h-4" fill="${feedback === 'like' ? 'currentColor' : 'none'}" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M14 10h4.764a2 2 0 011.789 2.894l-3.5 7A2 2 0 0115.263 21h-4.017c-.163 0-.326-.02-.485-.06L7 20m7-10V5a2 2 0 00-2-2h-.095c-.5 0-.905.405-.905.905 0 .714-.211 1.412-.608 2.006L7 11v9m7-10h-2M7 20H5a2 2 0 01-2-2v-6a2 2 0 012-2h2.5"/></svg>
+              </button>
+              <button onclick="sendFeedback('${item.id}', 'dislike')" class="feedback-btn p-2.5 rounded-lg hover:bg-dark-600 ${feedback === 'dislike' ? 'active-dislike' : 'text-gray-500'}" title="Less like this">
+                <svg class="w-4 h-4" fill="${feedback === 'dislike' ? 'currentColor' : 'none'}" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 14H5.236a2 2 0 01-1.789-2.894l3.5-7A2 2 0 018.736 3h4.018c.163 0 .326.02.485.06L17 4m-7 10v2a2 2 0 002 2h.095c.5 0 .905-.405.905-.905 0-.714.211-1.412.608-2.006L17 13V4m-7 10h2m5-10h2a2 2 0 012 2v6a2 2 0 01-2 2h-2.5"/></svg>
+              </button>
+            </div>
+          </div>
+        </article>
+      `}).join('');
+    }
+
+    function renderTrending() {
+      if (trending.length === 0) {
+        document.getElementById('trendingList').innerHTML = `
+          <div class="text-center py-8">
+            <div class="text-3xl mb-3 opacity-50">📊</div>
+            <p class="text-sm text-gray-500">No trending keywords yet</p>
+          </div>
+        `;
+        return;
+      }
+      document.getElementById('trendingList').innerHTML = trending.map((k, i) => `
+        <button onclick="searchKeyword('${encodeURIComponent(k.keyword)}')" class="trending-item w-full text-left p-4 rounded-xl bg-dark-700/50">
+          <div class="flex items-center justify-between mb-2">
+            <div class="flex items-center gap-2">
+              ${k.isEmerging ? '<span class="text-lg">🚀</span>' : `<span class="text-xs font-bold text-gray-600">#${i + 1}</span>`}
+              <span class="font-semibold text-white">${escapeHtml(k.keyword)}</span>
+            </div>
+            <span class="badge bg-bitcoin-orange/15 text-bitcoin-orange border border-bitcoin-orange/20">${k.count4hr}</span>
+          </div>
+          <div class="text-xs text-gray-500 truncate">${k.mentionedBy.slice(0, 2).join(' • ')}</div>
+        </button>
+      `).join('');
+    }
+
+    function searchKeyword(encodedKw) {
+      document.getElementById('searchInput').value = decodeURIComponent(encodedKw);
+      filterNews();
+    }
+
+    function timeAgo(date) {
+      const s = Math.floor((Date.now() - new Date(date).getTime()) / 1000);
+      if (s < 60) return s + 's ago';
+      if (s < 3600) return Math.floor(s/60) + 'm ago';
+      if (s < 86400) return Math.floor(s/3600) + 'h ago';
+      return Math.floor(s/86400) + 'd ago';
+    }
+
+    function escapeHtml(t) {
+      return t?.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;') || '';
+    }
+
+    // Settings
+    function openSettings() {
+      document.getElementById('settingsModal').classList.remove('hidden');
+    }
+
+    function closeSettings() {
+      document.getElementById('settingsModal').classList.add('hidden');
+    }
+
+    async function saveSettings() {
+      const key = document.getElementById('apiKeyInput').value;
+      if (key) {
+        try {
+          await fetch(`${API}/settings`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ anthropicApiKey: key })
+          });
+          localStorage.setItem('hasApiKey', 'true');
+          closeSettings();
+        } catch (e) {
+          alert('Failed to save settings');
+        }
+      }
+    }
+
+    // Caption Builder
+    let currentCaptionItemId = null;
+    let currentArticleLink = null;
+    let currentPlatform = 'twitter';
+
+    const platformConfig = {
+      twitter: { limit: 280, color: 'sky', tips: 'Keep under 180 chars, use BREAKING/JUST IN, include numbers, NO questions' },
+      facebook: { limit: 500, color: 'blue', tips: 'Under 120 chars ideal, minimal emojis, human interest angle, ALL CAPS for emphasis' },
+      instagram: { limit: 2200, color: 'pink', tips: 'Under 100 chars ideal, USE EMOJIS 🔥📈💰, ALL CAPS, visual/milestone focused' }
+    };
+
+    function switchPlatform(platform) {
+      currentPlatform = platform;
+
+      // Update tabs
+      ['twitter', 'facebook', 'instagram'].forEach(p => {
+        const tab = document.getElementById(`tab${p.charAt(0).toUpperCase() + p.slice(1)}`);
+        const cfg = platformConfig[p];
+        if (p === platform) {
+          tab.className = `flex-1 py-3 text-sm font-medium bg-${cfg.color}-500/20 text-${cfg.color}-400 border-b-2 border-${cfg.color}-400`;
+        } else {
+          tab.className = 'flex-1 py-3 text-sm font-medium text-gray-400 hover:bg-dark-700';
+        }
+      });
+
+      // Update tips
+      document.getElementById('tipText').textContent = platformConfig[platform].tips;
+      document.getElementById('charLimit').textContent = `Limit: ${platformConfig[platform].limit}`;
+      document.getElementById('loadingPlatform').textContent = platform.charAt(0).toUpperCase() + platform.slice(1);
+
+      // Regenerate for new platform if content is displayed (loading finished)
+      if (currentCaptionItemId && document.getElementById('captionLoading').classList.contains('hidden')) {
+        generateCaption(currentCaptionItemId);
+      }
+    }
+
+    async function generateCaption(itemId) {
+      currentCaptionItemId = itemId;
+      document.getElementById('captionModal').classList.remove('hidden');
+      document.getElementById('captionLoading').classList.remove('hidden');
+      document.getElementById('captionResult').classList.add('hidden');
+      document.getElementById('captionError').classList.add('hidden');
+      document.getElementById('captionActions').classList.add('hidden');
+      document.getElementById('loadingPlatform').textContent = currentPlatform.charAt(0).toUpperCase() + currentPlatform.slice(1);
+
+      try {
+        const res = await fetch(`${API}/generate-caption`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ itemId, platform: currentPlatform })
+        });
+
+        const data = await res.json();
+
+        if (!res.ok) {
+          throw new Error(data.error || 'Failed to generate caption');
+        }
+
+        document.getElementById('captionHeadline').value = data.caption.headline || '';
+        document.getElementById('captionText').value = data.caption.caption || '';
+        document.getElementById('captionHashtags').value = (data.caption.hashtags || []).map(h => h.startsWith('#') ? h : '#' + h).join(' ');
+
+        currentArticleLink = data.articleLink || '';
+        document.getElementById('articleLink').value = currentArticleLink;
+
+        updateCharCount();
+
+        document.getElementById('captionLoading').classList.add('hidden');
+        document.getElementById('captionResult').classList.remove('hidden');
+        document.getElementById('captionActions').classList.remove('hidden');
+      } catch (e) {
+        document.getElementById('captionLoading').classList.add('hidden');
+        document.getElementById('captionError').classList.remove('hidden');
+        document.getElementById('captionErrorText').textContent = e.message;
+      }
+    }
+
+    function regenerateCaption() {
+      if (currentCaptionItemId) {
+        generateCaption(currentCaptionItemId);
+      }
+    }
+
+    function closeCaptionModal() {
+      document.getElementById('captionModal').classList.add('hidden');
+      currentCaptionItemId = null;
+    }
+
+    function updateCharCount() {
+      const headline = document.getElementById('captionHeadline').value;
+      const caption = document.getElementById('captionText').value;
+      const hashtags = document.getElementById('captionHashtags').value;
+
+      document.getElementById('headlineCount').textContent = headline.length + ' chars';
+      document.getElementById('captionCount').textContent = caption.length + ' chars';
+
+      const total = headline.length + caption.length + hashtags.length + 4; // +4 for newlines
+      document.getElementById('totalCount').textContent = total;
+
+      const limit = platformConfig[currentPlatform].limit;
+      const limitEl = document.getElementById('charLimit');
+      limitEl.textContent = `${total}/${limit}`;
+      limitEl.classList.toggle('char-over', total > limit);
+    }
+
+    function copyCaption(btn) {
+      const headline = document.getElementById('captionHeadline').value;
+      const caption = document.getElementById('captionText').value;
+      const hashtags = document.getElementById('captionHashtags').value;
+
+      let text = headline;
+      if (caption) text += '\n\n' + caption;
+      if (hashtags) text += '\n\n' + hashtags;
+      if (currentArticleLink) text += '\n\n' + currentArticleLink;
+
+      navigator.clipboard.writeText(text).then(() => {
+        btn.classList.add('copy-flash');
+        setTimeout(() => btn.classList.remove('copy-flash'), 300);
+      });
+    }
+
+    function copyArticleLink() {
+      navigator.clipboard.writeText(document.getElementById('articleLink').value);
+    }
+
+    // Close modals on escape
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') {
+        closeSettings();
+        closeCaptionModal();
+      }
+    });
+
+    // Tab switching
+    let currentTab = 'news';
+
+    function switchTab(tab) {
+      currentTab = tab;
+
+      // Update tab buttons
+      const tabs = ['news', 'international', 'wizard'];
+      const tabIds = ['tabNews', 'tabInternational', 'tabWizard'];
+      const tabEmojis = ['📰', '🌍', '✨'];
+      const tabLabels = ['News Feed', 'International Markets', 'Copy Wizard'];
+
+      tabIds.forEach((id, i) => {
+        const el = document.getElementById(id);
+        if (tab === tabs[i]) {
+          el.className = 'tab-btn active px-6 py-4 text-sm font-medium text-white flex items-center gap-2';
+        } else {
+          el.className = 'tab-btn px-6 py-4 text-sm font-medium text-gray-400 hover:text-white flex items-center gap-2';
+        }
+      });
+
+      // Show/hide tabs
+      document.getElementById('filterBar').classList.toggle('hidden', tab !== 'news');
+      document.getElementById('newsTab').classList.toggle('hidden', tab !== 'news');
+      document.getElementById('wizardTab').classList.toggle('hidden', tab !== 'wizard');
+      document.getElementById('internationalTab').classList.toggle('hidden', tab !== 'international');
+
+      // Load international news on first visit
+      if (tab === 'international' && internationalNews.length === 0) {
+        fetchInternationalNews();
+      }
+    }
+
+    // Copy Wizard
+    let wizardPendingContent = null;
+    let wizardMessages = [];
+    let wizardSuggestions = [];
+
+    function sendToWizard() {
+      const input = document.getElementById('wizardInput');
+      const content = input.value.trim();
+      if (!content) return;
+
+      // Store the content and show channel selection
+      wizardPendingContent = content;
+      input.value = '';
+
+      // Add user message to chat
+      addWizardMessage('user', content);
+
+      // Show channel selection
+      document.getElementById('channelSelect').classList.remove('hidden');
+    }
+
+    async function submitToWizard() {
+      if (!wizardPendingContent) return;
+
+      const channels = [];
+      if (document.getElementById('chkTwitter').checked) channels.push('twitter');
+      if (document.getElementById('chkFacebook').checked) channels.push('facebook');
+      if (document.getElementById('chkInstagram').checked) channels.push('instagram');
+
+      if (channels.length === 0) {
+        alert('Please select at least one channel');
+        return;
+      }
+
+      // Hide channel selection
+      document.getElementById('channelSelect').classList.add('hidden');
+
+      // Add channel selection message
+      addWizardMessage('system', `Generating suggestions for: ${channels.map(c => c === 'twitter' ? '𝕏' : c === 'facebook' ? 'Facebook' : '📷 Instagram').join(', ')}`);
+
+      // Add loading message
+      const loadingId = addWizardMessage('assistant', '<div class="flex items-center gap-2"><div class="spinner"></div> Analyzing with performance data...</div>', true);
+
+      try {
+        const res = await fetch(`${API}/wizard`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ content: wizardPendingContent, channels })
+        });
+
+        const data = await res.json();
+
+        if (!res.ok) throw new Error(data.error);
+
+        // Store suggestions globally so copy buttons can reference them safely
+        const baseIndex = wizardSuggestions.length;
+        wizardSuggestions.push(...data.suggestions);
+
+        // Format suggestions as cards
+        const html = data.suggestions.map((s, i) => {
+          const channelIcon = s.channel === 'twitter' ? '𝕏' : s.channel === 'facebook' ? 'f' : '📷';
+          const channelColors = { twitter: ['sky', 'sky'], facebook: ['blue', 'blue'], instagram: ['pink', 'pink'] };
+          const colors = channelColors[s.channel] || ['sky', 'sky'];
+          const perfColors = { 'Very High': 'green', 'High': 'emerald', 'Medium': 'yellow', 'Low': 'red' };
+          const perfColor = perfColors[s.performance] || 'red';
+          const justifyId = `justify-${Date.now()}-${i}`;
+
+          return `
+            <div class="p-4 rounded-lg bg-dark-700 border border-dark-600 mb-3">
+              <div class="flex items-center justify-between mb-2">
+                <span class="px-2 py-1 rounded bg-${colors[0]}-500/20 text-${colors[1]}-400 text-sm font-medium">${channelIcon} ${s.channel.charAt(0).toUpperCase() + s.channel.slice(1)}</span>
+                <div class="flex items-center gap-2">
+                  <span class="text-xs text-gray-500">${s.charCount} chars</span>
+                  <span class="px-2 py-0.5 rounded text-xs font-medium bg-${perfColor}-500/20 text-${perfColor}-400">${s.performance}</span>
+                </div>
+              </div>
+              <p class="text-white mb-3">${escapeHtml(s.caption)}</p>
+              <div class="flex items-center gap-2">
+                <button onclick="copySuggestion(${baseIndex + i})" class="text-xs px-3 py-1.5 bg-dark-600 rounded hover:bg-dark-500">Copy</button>
+                <button onclick="toggleJustify('${justifyId}')" class="text-xs px-3 py-1.5 bg-dark-600 rounded hover:bg-dark-500">Justify</button>
+              </div>
+              <div id="${justifyId}" class="hidden mt-3 p-3 bg-dark-800 rounded text-sm text-gray-400">${escapeHtml(s.justification)}</div>
+            </div>
+          `;
+        }).join('');
+
+        updateWizardMessage(loadingId, html);
+      } catch (e) {
+        updateWizardMessage(loadingId, `<span class="text-red-400">Error: ${e.message}</span>`);
+      }
+
+      wizardPendingContent = null;
+    }
+
+    function addWizardMessage(role, content, isHtml = false) {
+      const id = 'msg-' + Date.now();
+      const chatDiv = document.getElementById('wizardChat');
+
+      const roleStyles = {
+        user: 'bg-dark-700 ml-12',
+        assistant: 'bg-dark-800 border border-dark-600 mr-12',
+        system: 'bg-dark-700/50 text-center text-sm text-gray-400'
+      };
+
+      chatDiv.innerHTML += `
+        <div id="${id}" class="p-4 rounded-xl ${roleStyles[role]}">
+          ${role === 'user' ? '<div class="text-xs text-gray-500 mb-1">You</div>' : ''}
+          ${role === 'assistant' ? '<div class="text-xs text-bitcoin-orange mb-1">✨ Copy Wizard</div>' : ''}
+          <div class="wizard-content ${isHtml ? '' : 'whitespace-pre-wrap'}">${isHtml ? content : escapeHtml(content)}</div>
+        </div>
+      `;
+
+      chatDiv.scrollTop = chatDiv.scrollHeight;
+      return id;
+    }
+
+    function updateWizardMessage(id, content) {
+      const msg = document.getElementById(id);
+      if (msg) {
+        msg.querySelector('.wizard-content').innerHTML = content;
+      }
+    }
+
+    function toggleJustify(id) {
+      const el = document.getElementById(id);
+      if (el) el.classList.toggle('hidden');
+    }
+
+    function copyText(text) {
+      navigator.clipboard.writeText(text);
+    }
+
+    function copySuggestion(index) {
+      if (wizardSuggestions[index]) {
+        navigator.clipboard.writeText(wizardSuggestions[index].caption);
+      }
+    }
+
+    // International Markets functions
+    async function fetchInternationalNews() {
+      try {
+        const res = await fetch(`${API}/international`);
+        internationalNews = await res.json();
+        renderInternationalNews();
+      } catch (e) {
+        console.error('Failed to fetch international news:', e);
+        document.getElementById('internationalFeed').innerHTML = '<p class="text-center text-red-400 py-8">Failed to load international news</p>';
+      }
+    }
+
+    function setRegion(region) {
+      currentRegion = region;
+
+      // Update region buttons
+      const regions = ['all', 'europe', 'mena', 'asia'];
+      const ids = ['regionAll', 'regionEurope', 'regionMena', 'regionAsia'];
+      ids.forEach((id, i) => {
+        const el = document.getElementById(id);
+        if (region === regions[i]) {
+          el.className = 'sort-btn active px-4 py-2 rounded-lg text-sm font-medium text-white';
+        } else {
+          el.className = 'sort-btn px-4 py-2 rounded-lg text-sm font-medium text-gray-400 hover:text-white';
+        }
+      });
+
+      renderInternationalNews();
+    }
+
+    function renderInternationalNews() {
+      let items = [...internationalNews];
+
+      // Filter by region
+      if (currentRegion !== 'all') {
+        items = items.filter(item => item.region === currentRegion);
+      }
+
+      // Always sort by recent for international
+      items.sort((a, b) => new Date(b.publishedAt).getTime() - new Date(a.publishedAt).getTime());
+
+      document.getElementById('intlItemCount').textContent = `${items.length} articles`;
+
+      if (items.length === 0) {
+        document.getElementById('internationalFeed').innerHTML = `
+          <div class="text-center py-12">
+            <div class="text-4xl mb-4">🌍</div>
+            <p class="text-gray-400">No international news found for this region</p>
+            <p class="text-gray-500 text-sm mt-2">Try selecting a different region or check back later</p>
+          </div>
+        `;
+        return;
+      }
+
+      const regionEmoji = { europe: '🇪🇺', mena: '🇦🇪', asia: '🇭🇰' };
+      const regionLabel = { europe: 'Europe', mena: 'MENA', asia: 'Asia-Pacific' };
+
+      document.getElementById('internationalFeed').innerHTML = items.map(item => {
+        const { emoji } = analyzeUrgency(item);
+        const time = timeAgo(item.publishedAt);
+        const scores = item.socialScores || { twitter: 50, facebook: 50, instagram: 50, reasons: { twitter: [], facebook: [], instagram: [] } };
+        const avgScore = Math.round((scores.twitter + scores.facebook + scores.instagram) / 3);
+
+        return `
+          <article class="news-card rounded-2xl p-5 border border-dark-600/50">
+            <div class="flex items-start justify-between gap-4">
+              <div class="flex-1 min-w-0">
+                <div class="flex items-center gap-3 mb-3 flex-wrap">
+                  <span class="text-2xl">${emoji}</span>
+                  <span class="badge bg-dark-600/50 text-gray-300 border border-dark-500/50">${item.source}</span>
+                  <span class="badge bg-blue-500/15 text-blue-400 border border-blue-500/20">${regionEmoji[item.region] || '🌍'} ${regionLabel[item.region] || item.region}</span>
+                  <span class="text-xs text-gray-500 font-medium">${time}</span>
+                </div>
+                <h3 class="font-semibold text-white mb-2 leading-snug text-[15px]">${escapeHtml(item.title)}</h3>
+              </div>
+              <div class="flex flex-col items-end gap-1">
+                <div class="score-tooltip">
+                  <div class="flex items-center gap-2 px-3 py-2 rounded-lg bg-dark-700/50 border border-dark-600/50">
+                    <span class="text-xs text-gray-500">Avg</span>
+                    <span class="${avgScore >= 70 ? 'text-green-400' : avgScore >= 50 ? 'text-yellow-400' : 'text-red-400'} font-bold text-sm">${avgScore}</span>
+                  </div>
+                  <div class="tooltip-content text-xs">
+                    <div class="mb-3 font-semibold text-white">Social Scores</div>
+                    <div class="space-y-2">
+                      <div class="flex justify-between gap-4"><span class="text-gray-400">𝕏 Twitter:</span><span class="text-white font-medium">${scores.twitter}</span></div>
+                      <div class="flex justify-between gap-4"><span class="text-gray-400">f Facebook:</span><span class="text-white font-medium">${scores.facebook}</span></div>
+                      <div class="flex justify-between gap-4"><span class="text-gray-400">📷 Instagram:</span><span class="text-white font-medium">${scores.instagram}</span></div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+            <div class="flex items-center justify-between mt-4 pt-4 border-t border-dark-600/50">
+              <a href="${item.link}" target="_blank" class="btn-secondary flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-medium text-bitcoin-orange hover:text-bitcoin-light">
+                Read More →
+              </a>
+              <button onclick="generateCaption('${item.id}')" class="btn-secondary px-4 py-2 rounded-lg text-xs font-medium text-gray-400 hover:text-white">
+                ✍️ Caption
+              </button>
+            </div>
+          </article>
+        `;
+      }).join('');
+    }
+
+    // Initial load + auto-refresh
+    fetchNews();
+    setInterval(fetchNews, 30000);
+  </script>
+</body>
+</html>
